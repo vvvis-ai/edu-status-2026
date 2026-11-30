@@ -5,7 +5,6 @@
     "start": "node server/local.mjs",
     "init:demo": "node scripts/init-edu-demo.mjs",
     "build": "node scripts/build-edu.mjs",
-    "build:pages": "node scripts/build-pages-bridge.mjs",
     "check": "node scripts/check-edu.mjs",
     "test": "node --test tests/*.test.cjs tests/*.test.mjs",
     "cf:types": "wrangler types worker-configuration.d.ts --include-runtime false",

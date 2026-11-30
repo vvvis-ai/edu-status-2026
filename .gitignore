@@ -18,6 +18,5 @@ server/seed.*.json
 *.db-wal
 .wrangler/
 web-dist/
-pages-bridge/
 .verification/
 *.log

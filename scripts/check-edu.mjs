@@ -17,5 +17,4 @@ for(const file of files) {
 }
 JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8'));
 JSON.parse(await fs.readFile(path.join(root,'server/seed.example.json'),'utf8'));
-JSON.parse(await fs.readFile(path.join(root,'deployment.example.json'),'utf8'));
 console.log(`${files.length}개 JavaScript 파일 구문 및 공개 설정 JSON 검사 통과.`);

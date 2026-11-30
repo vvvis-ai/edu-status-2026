@@ -1,15 +1,15 @@
 # 교육 관리 앱
 
-부서원이 본인 이름을 선택해 수료증을 제출하고, 관리자가 승인·보완 요청을 처리하는 교육 관리 앱입니다. **Cloudflare Workers + D1 + Workers KV로 운영 중**이며, 기존 GitHub Pages 주소도 운영 앱으로 연결됩니다.
+부서원이 본인 이름을 선택해 수료증을 제출하고, 관리자가 승인·보완 요청을 처리하는 교육 관리 앱입니다. **Cloudflare Workers + D1 + Workers KV로 운영 중**입니다.
 
 **2026년 11월 20일 업데이트**에서는 수료증 일괄 등록, 교육 일괄 지정과 승인 대상 전체 선택, 부서원별 교육 면제 일괄 설정을 추가했습니다.
 
 ## 접속 주소
 
-| 화면 | 운영 주소 | 기존 주소 — 운영 화면으로 자동 이동 |
-| --- | --- | --- |
-| 부서원 교육 안내·수료증 제출 | [부서원 화면](https://edu-status-v2.antae98.workers.dev/edustatus_all.html) | [기존 부서원 주소](https://vvvis-ai.github.io/edu-status-2026/edustatus_all.html) |
-| 관리자 | [관리자 화면](https://edu-status-v2.antae98.workers.dev/edustatus_admin.html) | [기존 관리자 주소](https://vvvis-ai.github.io/edu-status-2026/edustatus_admin.html) |
+| 화면 | 운영 주소 |
+| --- | --- |
+| 부서원 교육 안내·수료증 제출 | [부서원 화면](https://edu-status-v2.antae98.workers.dev/edustatus_all.html) |
+| 관리자 | [관리자 화면](https://edu-status-v2.antae98.workers.dev/edustatus_admin.html) |
 
 관리자 화면은 관리자 비밀번호로 로그인합니다.
 
@@ -67,7 +67,6 @@ PDF 텍스트 판독과 스캔·사진 OCR은 브라우저에서 실행합니다
 | Cloudflare Workers | 웹 화면·공통 API·관리자 세션 처리 |
 | D1 | 교육·부서원·제출·검토·이수·감사 이력과 이름 표시 순서·조직도 배치 저장 |
 | Workers KV (`FILES_KV`) | 제출한 수료증 원본 파일 저장 |
-| GitHub Pages | 기존 주소를 Worker의 해당 화면으로 연결 |
 
 현재 파일 저장소는 **Workers KV**이며 R2 활성화는 필요하지 않습니다. 재제출한 이전 파일도 보존되므로 전체 이력이 저장 용량에 누적됩니다. KV의 파일 반영은 지역에 따라 지연될 수 있습니다. 한도·반영 지연·백업·이관 절차는 [운영안내](docs/운영안내.md)를 참고하세요.
 
@@ -112,12 +111,6 @@ npm run deploy
 `deploy`는 빌드 후 로컬 `.dev.vars`의 서버 secret을 Git에서 제외되는 `.dev.vars.production.json`에 준비해 같은 배포에 설정합니다. 비밀번호에 특수문자가 있어도 값이 그대로 전달됩니다. 운영 갱신에는 기존 운영용 `.dev.vars`를 사용합니다. `init:demo`가 생성한 비밀번호·세션 키는 로컬 시험용입니다. 기존 운영 DB에 초기 이관 SQL을 다시 적용하지 않습니다. 다른 계정에 새로 설치할 때는 해당 계정의 Worker·D1·KV를 마련하고 `wrangler.jsonc`를 변경한 뒤 [운영안내](docs/운영안내.md)의 신규 설치 절차를 따릅니다.
 
 로컬 Workers의 스키마·가상 seed 준비, 비공개 이관 SQL, 백업·복구, 배포 절차는 [운영안내](docs/운영안내.md)를 참고하세요.
-
-## GitHub Pages와 API
-
-현재 앱 화면과 `/api`는 같은 Worker 주소에서 실행됩니다. GitHub Pages에는 기존 주소를 연결하는 HTML만 게시합니다.
-
-공개 `deployment.json`에는 현재 `workerOrigin`이 설정되어 있습니다. `main`에 푸시하면 Pages workflow가 `npm run build:pages`로 연결 페이지 3개를 생성해 게시합니다. **GitHub에 소스를 푸시하는 것과 Worker 앱 배포는 별개**이며, 앱 변경은 위의 `npm run deploy`로 반영합니다. 주소가 바뀌면 검증한 origin을 `deployment.json`에 갱신합니다. 자세한 구성은 [Pages 연결안내](docs/Pages_연결안내.md)를 참고하세요.
 
 ## 코드 구성
 
