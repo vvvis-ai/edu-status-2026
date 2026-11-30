@@ -750,6 +750,29 @@ async function fileResponse(request, env, fileId, url) {
   }
 }
 
+// Leave room for the duplicate suffix and extension within a 255-byte filename.
+const ZIP_NAME_STEM_BYTES = 240;
+
+function limitZipName(value, byteLimit) {
+  if (encoder.encode(value).length <= byteLimit) return value;
+  let end = 0;
+  for (const character of value) {
+    byteLimit -= encoder.encode(character).length;
+    if (byteLimit < 0) break;
+    end += character.length;
+  }
+  return value.slice(0,end);
+}
+
+function certificateZipStem(courseName, member) {
+  const name = safeName(member.name).toWellFormed();
+  const team = safeName(member.team || '부서').toWellFormed();
+  const stem = `${courseName}_${name}(${team})`;
+  if (encoder.encode(stem).length <= ZIP_NAME_STEM_BYTES) return stem;
+  const memberLabel = `_${limitZipName(name,72)}(${limitZipName(team,72)})`;
+  return `${limitZipName(courseName,ZIP_NAME_STEM_BYTES-encoder.encode(memberLabel).length)}${memberLabel}`;
+}
+
 async function zipResponse(request, env, courseId, url, adminSession) {
   const actor = {id:'admin',role:adminSession.role,identityAssurance:'shared_admin_password'};
   const course = await required(env,'courses',courseId);
@@ -759,13 +782,18 @@ async function zipResponse(request, env, courseId, url, adminSession) {
   const [members,submissions,overrides,files] = await Promise.all(['members','submissions','overrides','files'].map(collection => all(env,collection)));
   const fileMap = new Map(files.map(file=>[file.id,file]));
   const entries = [], accessFiles = [];
+  const nameCounts = new Map();
+  const courseName = safeName(course.name).toWellFormed();
+  const courseFolder = limitZipName(courseName,ZIP_NAME_STEM_BYTES).replace(/[. ]+$/g,'');
   let total = 0;
   for (const member of members) {
     const latest = getLatestSubmission(submissions,member.id,course.id);
     const manual = overrides.find(value=>value.memberId===member.id && value.courseId===course.id);
     const effectiveStatus = manual?.status || latest?.status;
     if (!latest || (scope==='approved' && effectiveStatus!=='approved')) continue;
-    for (const [index,file] of latest.files.entries()) {
+    const state = {pending:'확인중',approved:'승인',needs_revision:'보완요청',not_submitted:'미제출처리',exempt:'면제'}[effectiveStatus] || '제출본';
+    const stem = `${courseFolder}/${state}/${certificateZipStem(courseName,member)}`;
+    for (const file of latest.files) {
       const stored = fileMap.get(file.id);
       if (!stored) fail(409,`${member.name} 님의 파일 정보가 누락되었습니다. 담당자 확인이 필요합니다.`);
       if (stored.disposalRequestId || stored.disposalAttemptId) continue;
@@ -774,8 +802,11 @@ async function zipResponse(request, env, courseId, url, adminSession) {
       if (!head || Number(head.size)!==file.size) fail(409,`${member.name} 님의 수료증 파일이 누락되었거나 크기가 다릅니다. 일괄 다운로드를 중단했습니다.`);
       total += file.size;
       if (total > 2*1024*1024*1024) fail(413,'다운로드 파일 합계가 2GB를 초과했습니다. 파일을 개별 내려받아 주세요.');
-      const state = {pending:'확인중',approved:'승인',needs_revision:'보완요청',not_submitted:'미제출처리',exempt:'면제'}[effectiveStatus] || '제출본';
-      const name = `${safeName(course.name)}/${state}/${safeName(member.team || '부서')}_${safeName(member.name)}_${safeName(member.id,50)}_${latest.completedOn}_${index+1}.${stored.ext || file.name.split('.').at(-1).toLowerCase()}`;
+      const extension = stored.ext || file.name.split('.').at(-1).toLowerCase();
+      const key = `${stem}.${extension}`.toLowerCase();
+      const count = (nameCounts.get(key) || 0) + 1;
+      nameCounts.set(key,count);
+      const name = `${stem}${count === 1 ? '' : `_${count}`}.${extension}`;
       entries.push({name,open:async()=>{
         const object = await env.FILES.get(stored.key);
         if (!object) throw new Error('다운로드 중 파일이 사라졌습니다. 다시 시도해 주세요.');
@@ -791,7 +822,7 @@ async function zipResponse(request, env, courseId, url, adminSession) {
     ...accessFiles.map(file => fileAccessAudit(file,actor,'zip',requestId,requestAcceptedAt)),
     auditItem('certificates_downloaded',{courseId:course.id,scope,fileCount:entries.length,totalBytes:total,requestId,requestAcceptedAt,actorRole:actor.role,identityAssurance:actor.identityAssurance},actor.id),
   ]);
-  return new Response(createZip(entries),{headers:{'Content-Type':'application/zip','Content-Disposition':disposition('attachment',`${safeName(course.name)}_${scope==='approved'?'승인본':'최신제출본'}_${today()}.zip`),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+  return new Response(createZip(entries),{headers:{'Content-Type':'application/zip','Content-Disposition':disposition('attachment',`${courseName}_${scope==='approved'?'승인본':'최신제출본'}_${today()}.zip`),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 }
 
 async function importLegacy(request, env) {

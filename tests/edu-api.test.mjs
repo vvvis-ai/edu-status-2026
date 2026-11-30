@@ -985,6 +985,28 @@ test('target selection, exemptions, unpublished and archived courses reject uplo
   assert.equal((await f.call('/me',{cookie})).status,403);
 });
 
+test('education ZIP disambiguates matching certificate names and preserves formats',async t=>{
+  const f=await fixture(t,{
+    courses:[course('c1',{name:'개인정보/보호교육'})],
+    members:[member('m1',{name:'김가상'}),member('m2',{name:'김가상'})],
+  });
+  const admin=await f.login();
+  const files=f.form();
+  files.append('files',new File([PDF],'두 번째.pdf',{type:'application/pdf'}));
+  files.append('files',new File([PNG],'사진.png',{type:'image/png'}));
+  const first=await f.call('/submissions',{method:'POST',cookie:await f.select(),body:files});
+  assert.equal(first.status,201);
+  const second=await f.call('/submissions',{method:'POST',cookie:await f.select('m2'),body:f.form({expectedMemberId:'m2'})});
+  assert.equal(second.status,201);
+  const response=await f.call('/admin/courses/c1/download?scope=latest',{cookie:admin});
+  assert.equal(response.status,200);
+  const bytes=Buffer.from(await response.arrayBuffer());
+  const stem='개인정보_보호교육/확인중/개인정보_보호교육_김가상(총무팀)';
+  for (const suffix of ['.pdf','_2.pdf','_3.pdf','.png']) {
+    assert.ok(bytes.includes(Buffer.from(stem+suffix)),suffix);
+  }
+});
+
 test('education ZIP includes approved latest originals and fails rather than skipping missing files',async t=>{
   const f=await fixture(t);
   const admin=await f.login(),cookie=await f.select();
@@ -996,13 +1018,12 @@ test('education ZIP includes approved latest originals and fails rather than ski
   const pendingBytes=Buffer.from(await pendingZip.arrayBuffer());
   assert.equal(pendingBytes.readUInt32LE(0),0x04034b50);
   assert.ok(pendingBytes.includes(Buffer.from(PDF)));
-  assert.ok(pendingBytes.includes(Buffer.from('확인중')));
+  assert.ok(pendingBytes.includes(Buffer.from('교육 c1/확인중/교육 c1_직원m1(총무팀).pdf')));
   assert.equal((await f.call(`/admin/submissions/${first.id}/review`,{method:'POST',cookie:admin,body:{status:'approved',reviewNote:'확인',version:1}})).status,200);
   const zip=await f.call('/admin/courses/c1/download?scope=approved',{cookie:admin});
   assert.equal(zip.status,200);
   const bytes=Buffer.from(await zip.arrayBuffer());
-  assert.ok(bytes.includes(Buffer.from('승인')));
-  assert.ok(bytes.includes(Buffer.from('직원m1')));
+  assert.ok(bytes.includes(Buffer.from('교육 c1/승인/교육 c1_직원m1(총무팀).pdf')));
   const record=JSON.parse((await f.env.DB.prepare("SELECT data FROM records WHERE collection = 'files' AND id = ?").bind(first.files[0].id).first()).data);
   await f.env.FILES.delete(record.key);
   const missing=await f.call('/admin/courses/c1/download?scope=approved',{cookie:admin});
