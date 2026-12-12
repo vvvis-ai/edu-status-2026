@@ -60,35 +60,29 @@
     @media(max-width:420px) { .summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.upload-file { align-items:flex-start; flex-direction:column; } }
   </style>
   <script type="module" src="./edu-public.mjs"></script>
+  <link rel="stylesheet" href="./edu-member.css">
 </head>
 <body>
-  <header class="public-hero">
-    <div class="container public-topline">
-      <div><div class="brand-kicker">부서 교육 관리</div><h1 id="pageTitle">교육 안내 · 수료증 제출</h1><p id="pageSubtitle">나에게 필요한 교육을 확인하고 수료증을 제출하세요.</p></div>
-      <div class="hero-tools"><button type="button" id="refreshButton" class="button">새로고침</button><button type="button" id="changeMemberButton" class="button" hidden>이름 다시 선택</button></div>
-    </div>
-  </header>
-  <main class="container public-main">
-    <div id="loadingState" class="panel empty-state" role="status">교육 정보를 불러오고 있습니다.</div>
+<header><div class="wrap line">
+<button class="brand" data-action="start"><svg viewBox="0 0 36 36"><path fill="#2965f6" d="M1 11 18 2l17 9-17 9zM2 17l16 8 16-8v6l-16 9-16-9z"/><path fill="#77baff" d="M18 25l16-8v6l-16 9z"/></svg>EduFlow</button>
+<nav id="nav" aria-label="개인 메뉴"></nav><div class="line identity"><button id="refreshButton">새로고침</button><button id="switch" hidden data-action="names"></button></div></div></header>
+<main class="wrap"><div id="loadingState" class="panel empty-state" role="status">교육 정보를 불러오고 있습니다.</div>
     <div id="errorState" class="panel" role="alert" hidden><h2 class="section-title">정보를 불러오지 못했습니다</h2><p id="pageError" class="muted"></p><button type="button" id="retryButton" class="button primary">다시 불러오기</button></div>
-    <section id="memberSelection" class="panel" aria-labelledby="selectionTitle" hidden>
-      <div class="public-topline"><div><h2 id="selectionTitle" class="section-title">본인 이름을 선택하세요</h2><p class="muted">이름을 선택하면 교육 안내와 나의 제출 현황을 볼 수 있습니다.</p><span id="memberCount" class="badge info"></span></div><div class="field public-search"><label for="memberSearch">이름·팀·직급 검색</label><input id="memberSearch" type="search" autocomplete="off" placeholder="이름 또는 소속을 입력하세요"></div></div>
-      <div id="memberGrid" class="department-tree" aria-label="부서 조직도"></div><p id="memberEmpty" class="empty-state" hidden>검색 결과가 없습니다.</p>
-    </section>
-    <section id="personalDashboard" aria-label="나의 교육 현황" hidden>
-      <div id="summaryGrid" class="summary-grid" aria-label="선택 기간 교육 요약"></div>
-      <section class="panel" aria-labelledby="filterTitle"><h2 id="filterTitle" class="section-title">교육 찾아보기</h2><div class="period-filters">
-        <div class="field"><label for="yearFilter">연도</label><select id="yearFilter"></select></div>
-        <div class="field"><label for="quarterFilter">분기</label><select id="quarterFilter"><option value="">전체 분기</option><option value="1">1분기</option><option value="2">2분기</option><option value="3">3분기</option><option value="4">4분기</option></select></div>
-        <div class="field"><label for="monthFilter">월</label><select id="monthFilter"><option value="">전체 월</option></select></div>
-        <div class="field"><label for="statusFilter">처리 상태</label><select id="statusFilter"><option value="">전체 상태</option><option value="not_submitted">미제출</option><option value="pending">확인 중</option><option value="needs_revision">보완 요청</option><option value="approved">이수 완료</option><option value="exempt">면제</option></select></div>
-      </div></section>
-      <div class="filter-caption"><h2 id="courseListTitle" class="section-title">나의 교육</h2><span id="courseCount" class="muted"></span></div>
-      <div id="completionNotice" class="notice" hidden></div><div id="courseList" class="course-list" aria-labelledby="courseListTitle"></div><div id="courseEmpty" class="panel empty-state" hidden>선택한 조건에 해당하는 교육이 없습니다.</div>
-    </section>
-    <footer class="public-footer"><span>교육 이수는 담당자의 확인 후 반영됩니다.</span><span id="lastUpdated"></span></footer>
-  </main>
-  <dialog id="uploadDialog" class="dialog upload-dialog" aria-labelledby="uploadTitle">
+    <div id="content" hidden>
+<div id="welcome" class="line"></div>
+<div id="period" hidden><select aria-label="연도" id="yearFilter"></select><select aria-label="분기" id="quarterFilter"><option value="">전체 분기</option><option value="1">1분기</option><option value="2">2분기</option><option value="3">3분기</option><option value="4">4분기</option></select><select aria-label="월" id="monthFilter"><option value="">전체 월</option></select></div><section id="hero" class="glass">
+<div id="summary"></div><div id="stage"><div id="orbit"></div><div id="model"></div><output id="tip"></output><button id="pause" hidden data-action="pause"></button></div>
+<aside id="next"></aside></section>
+<section id="workspace" class="glass">
+<div id="toolbar" class="line"></div>
+<div id="options"></div>
+<div id="list"></div>
+</section>
+<footer>담당자 확인 후 이수율에 반영됩니다.　<span id="lastUpdated"></span></footer></div>
+</main>
+<dialog id="info" class="dialog"><div class="line"><h2 id="infoTitle"></h2><button class="button small" data-action="close">닫기</button></div><div id="infoBody"></div></dialog>
+
+<dialog id="uploadDialog" class="dialog upload-dialog" aria-labelledby="uploadTitle">
     <form id="uploadForm"><div class="dialog-heading"><div><h2 id="uploadTitle">수료증 제출</h2><p id="uploadCourseName" class="muted"></p></div><button type="button" class="button ghost" id="closeUpload" aria-label="제출 창 닫기">닫기</button></div>
       <div class="stack"><div id="resubmitNotice" class="notice" hidden></div>
         <div class="field"><label for="completedOn">수료일 <span aria-hidden="true">*</span></label><input id="completedOn" name="completedOn" type="date" required><small class="muted">수료증에 기재된 날짜를 입력해 주세요.</small></div>
