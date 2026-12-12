@@ -1,3 +1,4 @@
+import {createTree} from './edu-organization.mjs'
 import {
   api, escapeHtml as esc, formatDate, formatTime, formatBytes, showToast,
   openDialog, closeDialog, statusBadge, fetchStoredFile,
@@ -118,7 +119,7 @@ const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.ge
 const md=d=>(d.getMonth()+1)+'월 '+d.getDate()+'일'
 const tabs={home:['home','나의 교육'],calendar:['date','마감 일정'],log:['time','제출 이력']}
 const pill=(title,action,value,active)=>`<button data-action="${action}" data-value="${value}" aria-pressed="${active}">${title}</button>`
-let page='names',term='',filter=-1,month,focusDay=0,team=-1,people=[],teams=[],courses=[],today
+let page='names',term='',filter=-1,month,focusDay=0,courses=[],today
 const index=c=>keys.indexOf(personalStatus(c))
 const dayNumber=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000
 const dueOrder=(a,b)=>(a.day??Infinity)-(b.day??Infinity)
@@ -133,7 +134,7 @@ function showPage(view){
  if(view!=='content')$('switch').textContent=''
 }
 function navigate(p){
- page=p;filter=-1;term='';focusDay=0;team=-1
+ page=p;filter=-1;term='';focusDay=0
  if(p==='calendar')month=new Date(today.getFullYear(),today.getMonth(),1)
  renderPage();window.scrollTo(0,0)
 }
@@ -143,14 +144,10 @@ function prepare(){
  $('lastUpdated').textContent=serverTime?'마지막 확인 '+formatTime(serverTime):''
  if(!state.me){
   page='names';courses=[]; $('next').replaceChildren(); $('infoBody').replaceChildren(); $('historyContent').replaceChildren(); $('historyCourseName').textContent=''
-  const chart=state.bootstrap.departmentChart,groups=new Map()
-  for(const t of chart?.teams||[])for(const id of t.memberIds||[])groups.set(id,t.name)
-  people=state.bootstrap.members.filter(m=>m.active!==false).map(m=>({...m,group:chart?.leaderId===m.id?'과장':groups.get(m.id)||m.team||'팀 미등록'}))
-  teams=[...new Set(people.map(m=>m.group))]
-  if(team>=teams.length)team=-1
+
   if($('memberCodeLabel'))$('memberCodeLabel').hidden=!state.bootstrap.memberCodeRequired
  }else{
-  if(page==='names'){page='home';term='';filter=-1;team=-1}
+  if(page==='names'){page='home';term='';filter=-1}
   if($('memberCodeLabel'))$('memberCodeLabel').hidden=true
   configureFilters()
   courses=state.me.courses.filter(c=>c.published&&personalStatus(c)!=='not_target'&&(page!=='home'||matchesPeriod(c,state))).map((c,i)=>{
@@ -178,8 +175,19 @@ $('infoBody').addEventListener('click',event=>{
 })
 function renderPage(){
  prepare()
- const person=state.me?.member||{name:''},namesPage=page==='names',home=page==='home'
- $('nav').innerHTML=namesPage?'':Object.entries(tabs).map(([p,[icon,title]])=>pill(ic(icon)+title,'nav',p,page===p)).join('')
+ const namesPage=page==='names',home=page==='home'
+ $('workspace').hidden=namesPage
+ if(namesPage){
+  document.body.dataset.page='names'
+  for(const id of ['welcome','switch','nav','list','summary','toolbar','options'])$(id).replaceChildren()
+  $('hero').hidden=true
+  $('welcome').hidden=true
+  organization.open(state.bootstrap.members,state.bootstrap.departmentChart)
+  return
+ }
+ organization.hide()
+ const person=state.me.member
+ $('nav').innerHTML=Object.entries(tabs).map(([p,[icon,title]])=>pill(ic(icon)+title,'nav',p,page===p)).join('')
  $('switch').hidden=namesPage
  $('switch').innerHTML=`<i class="avatar">${esc(person.name[0])}</i>${esc(person.name)} <span>이름 변경</span>${ic('down')}`
  $('welcome').hidden=namesPage
@@ -196,10 +204,7 @@ function renderPage(){
    $('next').innerHTML=`<div class="line"><h2>지금 할 일 <em>${n}</em></h2>${n>3?'<button data-action="allTasks">전체 보기 ›</button>':'<button aria-label="마감 일정 보기" data-action="nav" data-value="calendar">'+ic('right')+'</button>'}</div>`+(n?tasks().slice(0,3).map(c=>`<button class="due" data-action="info" data-value="${c.i}"><span class="day ${c.day!=null&&c.day<=3?'hot':''}">${deadline(c)}</span><span>${esc(c.name)}<small>${c.day==null?'':md(date(c.day))+' · '}${index(c)===2?'보완 요청':'제출 마감'}</small></span>${ic('right')}</button>`).join(''):`<div class="clear">${ic('done')}${p.total===0?'선택한 기간에 대상 교육이 없습니다.':p.approved===p.total?'모든 대상 교육을 이수했어요.':'제출할 수료증이 없습니다.'}</div>`)
    model.update(values)
  }
- if(namesPage){
-   $('summary').innerHTML=`<div class="eyebrow">${ic('book')} 부서 교육 안내</div><h1>내 교육을 한눈에</h1><p>본인 이름을 선택해 교육 일정을 확인하고 <br>수료증을 제출하세요.</p>${search('이름 또는 팀 검색')}`
-   model.update(null)
- }
+
  const heading={home:'교육 목록',names:'이름 선택',calendar:'제출 마감일',log:'제출·검토 내역'}[page]
  $('toolbar').innerHTML=`<h2>${heading} <em id="total"></em></h2>`+(home||page==='log'?search('교육명 검색'):'')
  $('options').innerHTML=''
@@ -209,11 +214,7 @@ function search(hint){return `<label class="find">${ic('search')}<input id="sear
 function drawList(){
  const q=term.trim().toLowerCase(),home=page==='home'
  let items=[],markup=''
- if(page==='names'){
-   $('options').innerHTML=['전체',...teams.map(esc)].map((v,i)=>pill(v,'team',i-1,team===i-1)).join('')
-   items=people.filter(m=>(team<0||m.group===teams[team])&&[m.name,m.team,m.position,m.group].join(' ').toLowerCase().includes(q))
-   markup=items.map(m=>`<button class="person" data-action="select" data-value="${people.indexOf(m)}"><i class="avatar" style="--tone:${colors[teams.indexOf(m.group)%colors.length]}">${esc(m.name[0])}</i><span>${esc(m.name)}<small>${esc([m.group,m.position].filter(Boolean).join(' · '))}</small></span>${ic('right')}</button>`).join('')
- }else if(page==='calendar'){calendar();return}
+ if(page==='calendar'){calendar();return}
  else{
    const sorted=[2,3,1,0,4]
    items=courses.filter(c=>c.name.toLowerCase().includes(q))
@@ -259,7 +260,7 @@ document.addEventListener('click',e=>{
  case 'start':navigate(page==='names'?'names':'home');break
  case 'nav':navigate(v);break
  case 'names':changeMember();break
- case 'select':selectMember(people[k].id,b);break
+
  case 'pause':model.toggle();break
  case 'info':details(c);break
  case 'upload':openUpload(c.id);break
@@ -272,7 +273,7 @@ document.addEventListener('click',e=>{
    $('info').showModal();$('info').scrollTop=0;break
  }
  case 'status':status(k);break
- case 'team':team=k;drawList();$('options').children[k+1].focus({preventScroll:true});break
+
  case 'filter':filter=k;drawList();$('options').querySelector('[aria-pressed=true]').focus({preventScroll:true});break
  }
 })
@@ -546,6 +547,7 @@ async function loadGraphic(){
 }
 $('dropArea').firstElementChild.insertAdjacentHTML('afterbegin',ic('up'))
 $('dropArea').insertAdjacentHTML('afterend','<progress max="100" value="0" id="capacity" aria-label="총 첨부 용량"></progress>')
+const organization=createTree({$,ic,reduce,selectMember})
 void loadPage()
 void loadGraphic()
 
