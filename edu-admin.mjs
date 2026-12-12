@@ -1,3 +1,4 @@
+import {createOverview} from './edu-overview.mjs';
 import {
   api, escapeHtml as e, formatDate, formatTime, formatBytes, showToast,
   openDialog, closeDialog, downloadFile, downloadXlsx, statusBadge, fetchStoredFile,
@@ -12,7 +13,7 @@ import {initCertificateImport} from './edu-certificate-import.mjs';
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 let data = {courses: [], members: [], submissions: [], overrides: [], audit: []};
-let currentTab = 'review';
+let currentTab = 'overview';
 let editingCourse = null;
 let editingMember = null;
 let memberExemptions = null;
@@ -92,6 +93,7 @@ async function loadData({toast = false} = {}) {
 function showLogin() { $('#dashboard').hidden = true; $('#loginScreen').hidden = false; $('#passwordInput').value = ''; }
 async function enterDashboard() { $('#loginScreen').hidden = true; $('#dashboard').hidden = false; await loadData(); }
 
+let updateOverview;
 function renderStats() {
   const courses = publishedCourses();
   const members = data.members.filter(member => member.active);
@@ -100,6 +102,17 @@ function renderStats() {
   const ids = new Set(periodCourses().map(course => course.id));
   const pending = latestSubmissions().filter(submission => ids.has(submission.courseId) && submission.status === 'pending').length;
   $('#pendingCount').textContent = String(pending);
+  if(currentTab==='overview'){
+    updateOverview ??= createOverview($('#view-overview'),{
+      record: openRecord, review: openReview,
+      go(tab){
+        $('#adminSearch').value='';
+        $('#reviewStatusFilter').value='pending';
+        switchTab(tab,true); renderReview();renderStatus();
+      }
+    });
+    updateOverview(data,courses,latestSubmissions().filter(s=>ids.has(s.courseId)&&s.status==='pending'));
+  }
   const stats = [
     {label: '확인 대기 수료증', value: pending, unit: '건', note: '각 부서원의 최신 제출 기준', color: '#b47712'},
     {label: '공개된 교육', value: courses.length, unit: '개', note: '선택한 기간의 진행 교육', color: '#6250c8'},
@@ -489,12 +502,14 @@ async function loadFileAccess({more = false} = {}) {
 function render() { renderStats(); renderReview(); renderCourses(); renderMembers(); renderStatus(); renderAudit(); }
 function switchTab(tab, focus = false) {
   currentTab = tab;
+  $('#overviewTop').classList.toggle('managing',tab!=='overview');
+  if(tab==='overview')renderStats();
   $$('[data-tab]').forEach(button => {
     const selected = button.dataset.tab === tab;
     button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
     if (selected && focus) button.focus();
   });
-  ['review', 'courses', 'members', 'status', 'audit'].forEach(name => { $(`#view-${name}`).hidden = name !== tab; });
+  ['overview', 'review', 'courses', 'members', 'status', 'audit'].forEach(name => { $(`#view-${name}`).hidden = name !== tab; });
   if (tab === 'audit' && $('#auditTypeFilter').value === 'files' && !fileAccess.loaded && !fileAccess.loading) void loadFileAccess();
 }
 
@@ -1025,7 +1040,7 @@ document.addEventListener('click', async event => {
 });
 $('.admin-tabs').addEventListener('keydown', event => {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-  event.preventDefault(); const tabs = ['review', 'courses', 'members', 'status', 'audit'], current = tabs.indexOf(currentTab);
+  event.preventDefault(); const tabs = ['overview', 'review', 'courses', 'members', 'status', 'audit'], current = tabs.indexOf(currentTab);
   const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
   switchTab(tabs[next], true);
 });
